@@ -104,7 +104,8 @@ Pelo celular, no app do GitHub, o caminho é o mesmo. Por linha de comando: `gh 
 
 **Acesso à AWS:** por OIDC (o GitHub recebe uma credencial temporária a cada execução; nenhuma chave da AWS fica guardada).
 O papel IAM só pode ser assumido pelo ambiente `production` deste repositório (o GitHub envia a identificação imutável,
-no formato `repo:<dono>@<id do dono>/<repo>@<id do repo>:environment:production`; renomear o repositório não quebra o acesso) e só tem permissão de usar os papéis do bootstrap do CDK
+no formato `repo:<dono>@<id do dono>/<repo>@<id do repo>:environment:production`; o nome faz parte do texto, então
+renomear o repositório ou a conta exige atualizar a política de confiança do papel na AWS antes do próximo deploy ou destroy) e só tem permissão de usar os papéis do bootstrap do CDK
 e de apagar a stack e os dados do app.
 
 **Configuração do repositório:**
