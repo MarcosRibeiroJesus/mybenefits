@@ -32,7 +32,7 @@ export class MemoryRepository implements Repository {
   private reports = new Map<string, Map<string, { reason: string; at: string }>>();
   private counters = new Map<string, number>();
   private estab = new Map<string, EstablishmentEntry>();
-  private estabMeta: EstablishmentIndexMeta = { version: 0, builtVersion: -1, builtAt: null, count: 0 };
+  private estabMeta: EstablishmentIndexMeta = { version: 0, builtVersion: -1, builtAt: null, generation: null, count: 0, rebuildRequestedAt: null };
 
   /** Serializa tudo (usado em teste para provar o que NÃO é guardado). */
   dump(): string {
@@ -96,7 +96,9 @@ export class MemoryRepository implements Repository {
     return this.cards.get(id) ?? null;
   }
   async putCard(card: CardProduct) {
+    const before = this.cards.get(card.id);
     this.cards.set(card.id, card);
+    if (before?.status !== card.status || before?.displayName !== card.displayName) await this.markEstablishmentsDirty();
   }
   async ensureCard(issuerId: string, network: Network, tier: string, now: Date) {
     const id = makeCardId(issuerId, network, tier);
@@ -179,9 +181,17 @@ export class MemoryRepository implements Repository {
   async markEstablishmentsDirty() {
     this.estabMeta.version += 1;
   }
+  async requestEstablishmentRebuild(now: Date, minIntervalMs: number) {
+    const last = this.estabMeta.rebuildRequestedAt;
+    if (last && now.getTime() - new Date(last).getTime() < minIntervalMs) return false;
+    this.estabMeta.rebuildRequestedAt = now.toISOString();
+    return true;
+  }
   async saveEstablishmentIndex(entries: EstablishmentEntry[], builtAt: Date, version: number) {
+    if (version < this.estabMeta.builtVersion) return false;
     this.estab = new Map(entries.map((e) => [e.slug, structuredClone(e)]));
-    this.estabMeta = { ...this.estabMeta, builtVersion: version, builtAt: builtAt.toISOString(), count: entries.length };
+    this.estabMeta = { ...this.estabMeta, builtVersion: version, builtAt: builtAt.toISOString(), generation: `${version}-${builtAt.getTime()}`, count: entries.length, rebuildRequestedAt: null };
+    return true;
   }
   async listEstablishments(category: Category | null, afterSlug: string | null, limit: number) {
     const all = [...this.estab.values()]

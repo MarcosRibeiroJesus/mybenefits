@@ -40,6 +40,13 @@ describe("índice de estabelecimentos", () => {
     expect(toEstablishmentSummary(e)).not.toHaveProperty("cards");
   });
 
+  it("data de verificação considera só benefícios confirmados", () => {
+    const naoConf = makeBenefit({ id: "u", locationType: "chain", chains: ["Loja U"], status: "unconfirmed", retrievedAt: "2026-12-25T00:00:00.000Z" });
+    const conf = makeBenefit({ id: "k", locationType: "chain", chains: ["Loja U"], retrievedAt: "2026-12-10T00:00:00.000Z" });
+    expect(buildEstablishmentIndex([{ cardId: "a", displayName: "A", benefits: [naoConf] }], now)[0]!.lastVerifiedAt).toBe("");
+    expect(buildEstablishmentIndex([{ cardId: "a", displayName: "A", benefits: [naoConf, conf] }], now)[0]!.lastVerifiedAt).toBe("2026-12-10T00:00:00.000Z");
+  });
+
   it("deixa de fora benefícios ocultos ou vencidos", () => {
     const oculto = makeBenefit({ id: "h", locationType: "chain", chains: ["Loja H"], status: "hidden" });
     const vencido = makeBenefit({ id: "v", locationType: "chain", chains: ["Loja V"], validUntil: "2026-01-01" });

@@ -152,7 +152,10 @@ export interface EstablishmentListDTO {
   items: EstablishmentSummary[];
   /** Envie de volta em `cursor` para a próxima página; null quando acabou. */
   nextCursor: string | null;
-  builtAt: string;
+  /** null = a lista ainda está sendo montada pela primeira vez. */
+  builtAt: string | null;
+  /** true enquanto a primeira montagem não terminou: o app tenta de novo em instantes. */
+  building: boolean;
 }
 
 export interface EstablishmentDetailDTO {

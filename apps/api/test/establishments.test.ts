@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Benefit, CardProduct } from "@mybenefits/core";
+import { rebuildEstablishmentIndex } from "../src/establishments";
+import { runDailySchedule } from "../src/worker-core";
 import { setup } from "./helpers";
 
 function benefit(over: Partial<Benefit>): Benefit {
@@ -54,6 +56,8 @@ async function seeded() {
     "bb:mastercard:black",
     now,
   );
+  await rebuildEstablishmentIndex(s.repo, s.deps.now());
+  s.queue.jobs.length = 0;
   return s;
 }
 
@@ -74,6 +78,7 @@ describe("aba de estabelecimentos", () => {
     expect(cine.lastVerifiedAt).toBe("2026-12-20T00:00:00.000Z");
     expect(body.items[1].lastVerifiedAt).toBe("2026-12-22T00:00:00.000Z");
     expect(body.nextCursor).toBeNull();
+    expect(body.building).toBe(false);
   });
 
   it("filtra por categoria e pagina com cursor (carregamento sob demanda)", async () => {
@@ -110,27 +115,63 @@ describe("aba de estabelecimentos", () => {
     expect((await call("GET", "/establishments/nao-existe", { user: "u1" })).status).toBe(404);
   });
 
-  it("guarda o índice pronto e só refaz quando algum benefício muda", async () => {
-    const { call, repo } = await seeded();
+  it("primeira leitura sem índice pede a montagem à fila uma vez e avisa que está montando", async () => {
+    const { call, queue } = setup();
+    const r = (await call("GET", "/establishments", { user: "u1" })).body as any;
+    expect(r).toMatchObject({ items: [], building: true, builtAt: null });
     await call("GET", "/establishments", { user: "u1" });
-    const m1 = await repo.getEstablishmentIndexMeta();
-    expect(m1.builtVersion).toBe(m1.version);
+    expect(queue.jobs).toEqual([{ type: "rebuild_establishments" }]);
+  });
 
+  it("serve o índice pronto e pede nova montagem quando um benefício muda", async () => {
+    const { call, repo, queue, deps, setNow } = await seeded();
     await call("GET", "/establishments", { user: "u1" });
-    expect((await repo.getEstablishmentIndexMeta()).builtAt).toBe(m1.builtAt);
+    expect(queue.jobs).toEqual([]); // índice em dia: nenhuma montagem
 
-    // Benefício oculto por revisão: some do índice na próxima leitura.
     const b = (await repo.getBenefit("p1"))!;
     await repo.updateBenefit({ ...b, status: "hidden" });
-    expect((await repo.getEstablishmentIndexMeta()).version).toBeGreaterThan(m1.version);
-    const after = (await call("GET", "/establishments", { user: "u1" })).body as any;
-    expect(after.items.map((i: any) => i.slug)).toEqual(["cinema-teste"]);
+    const stale = (await call("GET", "/establishments", { user: "u1" })).body as any;
+    expect(stale.items.map((i: any) => i.slug)).toEqual(["cinema-teste", "estapar"]); // ainda o anterior
+    expect(queue.jobs).toEqual([{ type: "rebuild_establishments" }]);
+
+    await rebuildEstablishmentIndex(repo, deps.now());
+    const fresh = (await call("GET", "/establishments", { user: "u1" })).body as any;
+    expect(fresh.items.map((i: any) => i.slug)).toEqual(["cinema-teste"]);
+
+    // Mais de 1 dia sem mudanças: pede montagem para tirar benefícios vencidos.
+    queue.jobs.length = 0;
+    setNow(new Date("2026-12-27T13:00:00Z"));
+    await call("GET", "/establishments", { user: "u1" });
+    expect(queue.jobs).toEqual([{ type: "rebuild_establishments" }]);
+  });
+
+  it("cartão rejeitado sai do índice na próxima montagem", async () => {
+    const { call, repo, deps } = await seeded();
+    const before = (await repo.getEstablishmentIndexMeta()).version;
+    await repo.putCard({ ...(await repo.getCard("itau:visa:infinite"))!, status: "rejected" });
+    expect((await repo.getEstablishmentIndexMeta()).version).toBeGreaterThan(before);
+    await rebuildEstablishmentIndex(repo, deps.now());
+    const d = (await call("GET", "/establishments/cinema-teste", { user: "u1" })).body as any;
+    expect(d.cards.map((c: any) => c.displayName)).not.toContain("Itaú Visa Infinite");
+  });
+
+  it("montagem antiga não sobrescreve uma mais nova já publicada", async () => {
+    const { repo, deps } = await seeded();
+    const v = (await repo.getEstablishmentIndexMeta()).builtVersion;
+    expect(await repo.saveEstablishmentIndex([], deps.now(), v - 1)).toBe(false);
+    expect((await repo.getEstablishmentIndexMeta()).count).toBe(2);
+  });
+
+  it("agendamento diário pede a montagem do índice", async () => {
+    const { repo, queue, deps } = await seeded();
+    await runDailySchedule({ repo, queue, now: deps.now });
+    expect(queue.jobs).toContainEqual({ type: "rebuild_establishments" });
   });
 
   it("admin pode refazer o índice na hora", async () => {
     const { call } = await seeded();
     expect((await call("POST", "/admin/establishments/rebuild", { user: "u1" })).status).toBe(403);
     const r = await call("POST", "/admin/establishments/rebuild", { user: "adm", admin: true });
-    expect(r.body).toEqual({ count: 2 });
+    expect(r.body).toEqual({ count: 2, published: true });
   });
 });

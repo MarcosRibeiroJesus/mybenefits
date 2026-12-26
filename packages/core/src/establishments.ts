@@ -17,7 +17,10 @@ export interface EstablishmentSummary {
   categories: Category[];
   cardCount: number;
   benefitCount: number;
-  /** Data mais recente em que alguma fonte de benefício deste estabelecimento foi consultada. */
+  /**
+   * Data mais recente em que um benefício confirmado (verificado automaticamente ou por pessoa)
+   * teve a fonte consultada. Vazio quando nenhum benefício daqui está confirmado.
+   */
   lastVerifiedAt: string;
 }
 
@@ -62,6 +65,8 @@ export function establishmentRefs(b: Benefit): { slug: string; name: string; kin
   return out;
 }
 
+export const isConfirmed = (b: Pick<Benefit, "status">) => b.status === "verified_auto" || b.status === "verified_human";
+
 const KIND_RANK: Record<EstablishmentKind, number> = { chain: 0, place: 1, airport: 2 };
 
 export function buildEstablishmentIndex(cards: CardBenefits[], now: Date): EstablishmentEntry[] {
@@ -104,7 +109,7 @@ export function buildEstablishmentIndex(cards: CardBenefits[], now: Date): Estab
       c.benefits.sort((a, b) => a.title.localeCompare(b.title, "pt-BR"));
       for (const b of c.benefits) {
         ids.add(b.id);
-        if (b.retrievedAt > last) last = b.retrievedAt;
+        if (isConfirmed(b) && b.retrievedAt > last) last = b.retrievedAt;
       }
     }
     entries.push({

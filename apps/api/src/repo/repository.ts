@@ -57,14 +57,17 @@ export interface Repository {
   sampleBenefits(n: number): Promise<Benefit[]>;
 
   /**
-   * Índice pronto de estabelecimentos (aba "Lugares"). Trocar benefícios ou revisar um benefício
-   * soma 1 em `version`; a API refaz o índice na próxima leitura quando `builtVersion` ficou para trás.
+   * Índice pronto de estabelecimentos (aba "Lugares"). Cada montagem grava uma geração nova
+   * e só a publica se for mais recente que a atual; gerações antigas expiram sozinhas (TTL).
+   * Trocar ou revisar benefícios, ou mudar o estado de um cartão, soma 1 em `version`.
    */
   getEstablishmentIndexMeta(): Promise<EstablishmentIndexMeta>;
   markEstablishmentsDirty(): Promise<void>;
-  /** `version` = a versão lida antes de montar o índice (mudanças durante a montagem pedem outra). */
-  saveEstablishmentIndex(entries: EstablishmentEntry[], builtAt: Date, version: number): Promise<void>;
-  /** Página por ordem de nome (slug). `cursor` é o slug do último item da página anterior. */
+  /** Marca que uma montagem foi pedida; devolve false se já houve pedido há menos de `minIntervalMs`. */
+  requestEstablishmentRebuild(now: Date, minIntervalMs: number): Promise<boolean>;
+  /** `version` = versão lida antes de montar. Devolve false se outra montagem mais nova já foi publicada. */
+  saveEstablishmentIndex(entries: EstablishmentEntry[], builtAt: Date, version: number): Promise<boolean>;
+  /** Página da geração publicada, por ordem de slug, a partir do slug seguinte a `afterSlug`. */
   listEstablishments(category: Category | null, afterSlug: string | null, limit: number): Promise<{ items: EstablishmentSummary[]; lastSlug: string | null }>;
   getEstablishment(slug: string): Promise<EstablishmentEntry | null>;
 
@@ -77,7 +80,10 @@ export interface EstablishmentIndexMeta {
   /** -1 = índice nunca montado. */
   builtVersion: number;
   builtAt: string | null;
+  /** Geração publicada (null = nunca montado). */
+  generation: string | null;
   count: number;
+  rebuildRequestedAt: string | null;
 }
 
 export function layerKeyString(layer: Layer): string {

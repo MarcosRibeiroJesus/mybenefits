@@ -54,9 +54,11 @@ function Establishment() {
                 </span>
               ))}
             </p>
-            {data.establishment.lastVerifiedAt && (
-              <p className="text-sm text-muted">Última verificação: {formatDate(data.establishment.lastVerifiedAt)}</p>
-            )}
+            <p className="text-sm text-muted">
+              {data.establishment.lastVerifiedAt
+                ? `Última verificação: ${formatDate(data.establishment.lastVerifiedAt)}`
+                : "Nenhum benefício daqui foi confirmado em fonte oficial ainda."}
+            </p>
             {data.establishment.addresses.length > 0 && (
               <ul className="space-y-0.5 text-sm text-muted">
                 {data.establishment.addresses.map((a) => (
@@ -86,7 +88,7 @@ function Establishment() {
                         <span className="block text-[15px] font-semibold [overflow-wrap:anywhere]">{b.title}</span>
                         {b.conditions && <span className="line-clamp-2 block text-xs text-muted">{b.conditions}</span>}
                         <span className="block text-xs text-muted">
-                          Verificado em {formatDate(b.retrievedAt)}
+                          {b.status === "verified_auto" || b.status === "verified_human" ? "Verificado em" : "Fonte consultada em"} {formatDate(b.retrievedAt)}
                           {b.validUntil ? ` · até ${formatDate(b.validUntil)}` : ""}
                         </span>
                         <TrustBadge b={b} />
