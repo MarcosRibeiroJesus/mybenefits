@@ -1,4 +1,4 @@
-import type { Benefit, CardProduct, CardResearchStatus, Layer, Network, ProgramStatus, SourceDocument } from "@mybenefits/core";
+import type { Benefit, CardProduct, CardResearchStatus, CardStatus, Category, EstablishmentEntry, EstablishmentSummary, Layer, Network, ProgramStatus, SourceDocument } from "@mybenefits/core";
 
 export interface UserProfile {
   userId: string;
@@ -36,6 +36,7 @@ export interface Repository {
   /** Cria o cartão do catálogo se ainda não existir (pendente de confirmação). */
   ensureCard(issuerId: string, network: Network, tier: string, now: Date): Promise<CardProduct>;
   listPendingCards(limit: number): Promise<CardProduct[]>;
+  listCardsByStatus(status: CardStatus, limit: number): Promise<CardProduct[]>;
 
   getResearchStatus(cardId: string): Promise<CardResearchStatus>;
   setResearchStatus(status: CardResearchStatus): Promise<void>;
@@ -55,8 +56,34 @@ export interface Repository {
   listReviewQueue(limit: number): Promise<Benefit[]>;
   sampleBenefits(n: number): Promise<Benefit[]>;
 
+  /**
+   * Índice pronto de estabelecimentos (aba "Lugares"). Cada montagem grava uma geração nova
+   * e só a publica se for mais recente que a atual; gerações antigas expiram sozinhas (TTL).
+   * Trocar ou revisar benefícios, ou mudar o estado de um cartão, soma 1 em `version`.
+   */
+  getEstablishmentIndexMeta(): Promise<EstablishmentIndexMeta>;
+  markEstablishmentsDirty(): Promise<void>;
+  /** Marca que uma montagem foi pedida; devolve false se já houve pedido há menos de `minIntervalMs`. */
+  requestEstablishmentRebuild(now: Date, minIntervalMs: number): Promise<boolean>;
+  /** `version` = versão lida antes de montar. Devolve false se outra montagem mais nova já foi publicada. */
+  saveEstablishmentIndex(entries: EstablishmentEntry[], builtAt: Date, version: number): Promise<boolean>;
+  /** Página da geração publicada, por ordem de slug, a partir do slug seguinte a `afterSlug`. */
+  listEstablishments(category: Category | null, afterSlug: string | null, limit: number): Promise<{ items: EstablishmentSummary[]; lastSlug: string | null }>;
+  getEstablishment(slug: string): Promise<EstablishmentEntry | null>;
+
   incrementCounter(key: string, by: number, ttlSeconds: number): Promise<number>;
   getCounter(key: string): Promise<number>;
+}
+
+export interface EstablishmentIndexMeta {
+  version: number;
+  /** -1 = índice nunca montado. */
+  builtVersion: number;
+  builtAt: string | null;
+  /** Geração publicada (null = nunca montado). */
+  generation: string | null;
+  count: number;
+  rebuildRequestedAt: string | null;
 }
 
 export function layerKeyString(layer: Layer): string {

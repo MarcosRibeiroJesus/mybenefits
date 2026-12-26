@@ -9,9 +9,9 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { createHash } from "node:crypto";
-import { keepCuratedOnResearch, type Benefit, type CardProduct, type CardResearchStatus, type Layer, type Network, type ProgramStatus, type SourceDocument } from "@mybenefits/core";
+import { CATEGORIES, keepCuratedOnResearch, toEstablishmentSummary, type Benefit, type CardProduct, type CardResearchStatus, type CardStatus, type Category, type EstablishmentCardEntry, type EstablishmentEntry, type EstablishmentSummary, type Layer, type Network, type ProgramStatus, type SourceDocument } from "@mybenefits/core";
 import { layerMetaFor, newCatalogCard, preserveHumanReview } from "./memory";
-import { layerKeyString, type LayerMeta, type Repository, type UserProfile } from "./repository";
+import { layerKeyString, type EstablishmentIndexMeta, type LayerMeta, type Repository, type UserProfile } from "./repository";
 
 /**
  * Tabela única (on-demand). Chaves:
@@ -20,6 +20,9 @@ import { layerKeyString, type LayerMeta, type Repository, type UserProfile } fro
  *   LAYER#<kind:key>     META | BENEFIT#<id> | DOC#<hash da url> (regulamento enviado por pessoa)
  *   BENEFIT#<id>         REPORT#<userId>
  *   COUNTER#<key>        COUNTER (com TTL)
+ *   ESTAB#INDEX          META (versão e geração publicada do índice de estabelecimentos)
+ *   ESTAB#G#<g>#LIST#<all|cat>  <slug> → resumo, para paginar por categoria (com TTL)
+ *   ESTAB#G#<g>#E#<slug>        META → resumo e endereços | CARD#<cardId> → benefícios do cartão (com TTL)
  * GSI1 (GSI1PK/GSI1SK): BENEFIT#<id> → benefício; STATUS#<status> → fila de revisão;
  *   CARDSTATUS#<status> → cartões pendentes; RESEARCH#<state> → pesquisas; LAYERS → camadas por próxima revisão.
  */
@@ -53,6 +56,8 @@ export class DynamoRepository implements Repository {
           ExpressionAttributeValues: skPrefix ? { ":pk": pk, ":sk": skPrefix } : { ":pk": pk },
           ExclusiveStartKey: start,
           Limit: limit,
+          // Tabela-base: leitura consistente (o índice de estabelecimentos não pode ler cópia antiga). GSI não aceita.
+          ConsistentRead: index ? undefined : true,
         }),
       );
       items.push(...(r.Items ?? []));
@@ -128,6 +133,7 @@ export class DynamoRepository implements Repository {
     return i ? (i.card as CardProduct) : null;
   }
   async putCard(card: CardProduct) {
+    await this.markEstablishmentsDirty();
     await this.put({ PK: `CARD#${card.id}`, SK: "META", card, GSI1PK: `CARDSTATUS#${card.status}`, GSI1SK: card.createdAt });
   }
   async ensureCard(issuerId: string, network: Network, tier: string, now: Date) {
@@ -147,7 +153,10 @@ export class DynamoRepository implements Repository {
     }
   }
   async listPendingCards(limit: number) {
-    return (await this.query("CARDSTATUS#pending_verification", undefined, "GSI1", limit)).map((i) => i.card as CardProduct);
+    return this.listCardsByStatus("pending_verification", limit);
+  }
+  async listCardsByStatus(status: CardStatus, limit: number) {
+    return (await this.query(`CARDSTATUS#${status}`, undefined, "GSI1", limit)).map((i) => i.card as CardProduct);
   }
 
   async getResearchStatus(cardId: string): Promise<CardResearchStatus> {
@@ -183,6 +192,7 @@ export class DynamoRepository implements Repository {
     await this.deleteMany(old.filter((b) => !keep.has(b.id)).map((b) => ({ PK: `LAYER#${layerKeyString(layer)}`, SK: `BENEFIT#${b.id}` })));
     const meta = layerMetaFor(layer, merged, sampleCardId, now);
     await this.put({ PK: `LAYER#${layerKeyString(layer)}`, SK: "META", meta, GSI1PK: "LAYERS", GSI1SK: meta.nextReviewAt });
+    await this.markEstablishmentsDirty();
   }
   async getBenefit(id: string) {
     // Benefícios ativos ficam no GSI1 por id; os da fila, por status. Procura nos dois.
@@ -196,6 +206,7 @@ export class DynamoRepository implements Repository {
   }
   async updateBenefit(b: Benefit) {
     await this.put(this.benefitItem(b));
+    await this.markEstablishmentsDirty();
   }
   async getLayerMeta(layer: Layer) {
     const i = await this.get(`LAYER#${layerKeyString(layer)}`, "META");
@@ -254,4 +265,118 @@ export class DynamoRepository implements Repository {
     const i = await this.get(`COUNTER#${key}`, "COUNTER");
     return Number(i?.value ?? 0);
   }
+
+  // ---------- índice de estabelecimentos ----------
+  async getEstablishmentIndexMeta(): Promise<EstablishmentIndexMeta> {
+    const r = await this.db.send(new GetCommand({ TableName: this.table, Key: { PK: "ESTAB#INDEX", SK: "META" }, ConsistentRead: true }));
+    const i = r.Item;
+    return {
+      version: Number(i?.version ?? 0),
+      builtVersion: i?.builtVersion === undefined ? -1 : Number(i.builtVersion),
+      builtAt: (i?.builtAt as string | undefined) ?? null,
+      generation: (i?.generation as string | undefined) ?? null,
+      count: Number(i?.count ?? 0),
+      rebuildRequestedAt: (i?.rebuildRequestedAt as string | undefined) ?? null,
+    };
+  }
+  async markEstablishmentsDirty() {
+    await this.db.send(
+      new UpdateCommand({ TableName: this.table, Key: { PK: "ESTAB#INDEX", SK: "META" }, UpdateExpression: "ADD #v :one", ExpressionAttributeNames: { "#v": "version" }, ExpressionAttributeValues: { ":one": 1 } }),
+    );
+  }
+  async requestEstablishmentRebuild(now: Date, minIntervalMs: number) {
+    try {
+      await this.db.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: { PK: "ESTAB#INDEX", SK: "META" },
+          UpdateExpression: "SET rebuildRequestedAt = :now",
+          ConditionExpression: "attribute_not_exists(rebuildRequestedAt) OR rebuildRequestedAt < :limit",
+          ExpressionAttributeValues: { ":now": now.toISOString(), ":limit": new Date(now.getTime() - minIntervalMs).toISOString() },
+        }),
+      );
+      return true;
+    } catch (e) {
+      if ((e as { name?: string }).name === "ConditionalCheckFailedException") return false;
+      throw e;
+    }
+  }
+  private async batchPut(items: Record<string, unknown>[]) {
+    for (let i = 0; i < items.length; i += 25) {
+      let pending: Record<string, unknown>[] = items.slice(i, i + 25).map((Item) => ({ PutRequest: { Item } }));
+      for (let attempt = 0; pending.length && attempt < 6; attempt++) {
+        if (attempt) await new Promise((r) => setTimeout(r, 100 * 2 ** attempt));
+        const r = await this.db.send(new BatchWriteCommand({ RequestItems: { [this.table]: pending as never } }));
+        pending = (r.UnprocessedItems?.[this.table] as Record<string, unknown>[] | undefined) ?? [];
+      }
+      if (pending.length) throw new Error(`DynamoDB não gravou ${pending.length} itens do índice de estabelecimentos.`);
+    }
+  }
+  async saveEstablishmentIndex(entries: EstablishmentEntry[], builtAt: Date, version: number) {
+    // Geração nova e isolada: montagens simultâneas nunca escrevem nas mesmas chaves, e nada é apagado.
+    // As gerações que deixam de ser publicadas expiram pelo TTL; a publicada é refeita todo dia.
+    const gen = `${version}-${builtAt.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
+    const ttl = Math.floor(builtAt.getTime() / 1000) + ESTAB_TTL_SECONDS;
+    const items: Record<string, unknown>[] = [];
+    for (const e of entries) {
+      const summary = toEstablishmentSummary(e);
+      for (const part of ["all", ...e.categories]) items.push({ PK: `ESTAB#G#${gen}#LIST#${part}`, SK: e.slug, summary, ttl });
+      items.push({ PK: `ESTAB#G#${gen}#E#${e.slug}`, SK: "META", summary, addresses: e.addresses, ttl });
+      for (const c of e.cards) items.push({ PK: `ESTAB#G#${gen}#E#${e.slug}`, SK: `CARD#${c.cardId}`, card: fitCard(c), ttl });
+    }
+    await this.batchPut(items);
+    try {
+      await this.db.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: { PK: "ESTAB#INDEX", SK: "META" },
+          UpdateExpression: "SET builtVersion = :v, builtAt = :at, generation = :g, #c = :n REMOVE rebuildRequestedAt",
+          ConditionExpression: "attribute_not_exists(builtVersion) OR builtVersion <= :v",
+          ExpressionAttributeNames: { "#c": "count" },
+          ExpressionAttributeValues: { ":v": version, ":at": builtAt.toISOString(), ":g": gen, ":n": entries.length },
+        }),
+      );
+      return true;
+    } catch (e) {
+      if ((e as { name?: string }).name === "ConditionalCheckFailedException") return false;
+      throw e;
+    }
+  }
+  async listEstablishments(category: Category | null, afterSlug: string | null, limit: number) {
+    if (category && !(CATEGORIES as readonly string[]).includes(category)) return { items: [], lastSlug: null };
+    const { generation } = await this.getEstablishmentIndexMeta();
+    if (!generation) return { items: [], lastSlug: null };
+    const pk = `ESTAB#G#${generation}#LIST#${category ?? "all"}`;
+    const r = await this.db.send(
+      new QueryCommand({
+        TableName: this.table,
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: { ":pk": pk },
+        ExclusiveStartKey: afterSlug ? { PK: pk, SK: afterSlug } : undefined,
+        Limit: limit,
+      }),
+    );
+    const items = (r.Items ?? []).map((i) => i.summary as EstablishmentSummary);
+    return { items, lastSlug: r.LastEvaluatedKey ? String(r.LastEvaluatedKey.SK) : null };
+  }
+  async getEstablishment(slug: string) {
+    const { generation } = await this.getEstablishmentIndexMeta();
+    if (!generation) return null;
+    const rows = await this.query(`ESTAB#G#${generation}#E#${slug}`);
+    const meta = rows.find((r) => r.SK === "META");
+    if (!meta) return null;
+    const cards = rows.filter((r) => String(r.SK).startsWith("CARD#")).map((r) => r.card as EstablishmentCardEntry);
+    return { ...(meta.summary as EstablishmentSummary), addresses: (meta.addresses as string[]) ?? [], cards } as EstablishmentEntry;
+  }
+}
+
+const ESTAB_TTL_SECONDS = 8 * 86_400;
+
+/** Item do DynamoDB vai até 400 KB: um cartão com benefícios grandes demais é encurtado (trechos e, no limite, a lista). */
+function fitCard(c: EstablishmentCardEntry): EstablishmentCardEntry {
+  if (JSON.stringify(c).length < 300_000) return c;
+  const benefits = c.benefits.map((b) => ({ ...b, evidenceQuote: b.evidenceQuote.slice(0, 200), description: b.description.slice(0, 300) }));
+  let out = { ...c, benefits };
+  while (JSON.stringify(out).length >= 300_000 && out.benefits.length > 1) out = { ...out, benefits: out.benefits.slice(0, Math.ceil(out.benefits.length / 2)) };
+  return out;
 }

@@ -10,6 +10,8 @@ export interface HttpRequest {
   method: string;
   path: string;
   body?: string;
+  /** Parâmetros da URL (?a=b). */
+  query?: Record<string, string>;
   user: AuthUser | null;
 }
 

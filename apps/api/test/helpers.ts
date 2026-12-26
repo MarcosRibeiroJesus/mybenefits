@@ -40,9 +40,11 @@ export function setup(over: Partial<AppDeps> = {}) {
   };
   const app = createApp(deps);
   const call = (method: string, path: string, opts: { user?: string; admin?: boolean; body?: unknown } = {}) => {
+    const url = new URL(path, "http://teste");
     const req: HttpRequest = {
       method,
-      path,
+      path: url.pathname,
+      query: Object.fromEntries(url.searchParams),
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
       user: opts.user ? { userId: opts.user, email: `${opts.user}@teste.com`, isAdmin: Boolean(opts.admin) } : null,
     };

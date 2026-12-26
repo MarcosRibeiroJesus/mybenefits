@@ -7,12 +7,16 @@ import {
   type Benefit,
   type CardProduct,
   type CardResearchStatus,
+  type CardStatus,
+  type Category,
+  type EstablishmentEntry,
+  toEstablishmentSummary,
   type Layer,
   type Network,
   type ProgramStatus,
   type SourceDocument,
 } from "@mybenefits/core";
-import { layerKeyString, type LayerMeta, type Repository, type UserProfile } from "./repository";
+import { layerKeyString, type EstablishmentIndexMeta, type LayerMeta, type Repository, type UserProfile } from "./repository";
 
 /** Repositório em memória para testes e desenvolvimento local. */
 export class MemoryRepository implements Repository {
@@ -27,6 +31,8 @@ export class MemoryRepository implements Repository {
   private layerMeta = new Map<string, LayerMeta>();
   private reports = new Map<string, Map<string, { reason: string; at: string }>>();
   private counters = new Map<string, number>();
+  private estab = new Map<string, EstablishmentEntry>();
+  private estabMeta: EstablishmentIndexMeta = { version: 0, builtVersion: -1, builtAt: null, generation: null, count: 0, rebuildRequestedAt: null };
 
   /** Serializa tudo (usado em teste para provar o que NÃO é guardado). */
   dump(): string {
@@ -90,7 +96,9 @@ export class MemoryRepository implements Repository {
     return this.cards.get(id) ?? null;
   }
   async putCard(card: CardProduct) {
+    const before = this.cards.get(card.id);
     this.cards.set(card.id, card);
+    if (before?.status !== card.status || before?.displayName !== card.displayName) await this.markEstablishmentsDirty();
   }
   async ensureCard(issuerId: string, network: Network, tier: string, now: Date) {
     const id = makeCardId(issuerId, network, tier);
@@ -101,7 +109,10 @@ export class MemoryRepository implements Repository {
     return card;
   }
   async listPendingCards(limit: number) {
-    return [...this.cards.values()].filter((c) => c.status === "pending_verification").slice(0, limit);
+    return this.listCardsByStatus("pending_verification", limit);
+  }
+  async listCardsByStatus(status: CardStatus, limit: number) {
+    return [...this.cards.values()].filter((c) => c.status === status).slice(0, limit);
   }
 
   async getResearchStatus(cardId: string): Promise<CardResearchStatus> {
@@ -125,12 +136,14 @@ export class MemoryRepository implements Repository {
     for (const b of merged) this.benefits.set(b.id, b);
     this.layerBenefits.set(key, merged.map((b) => b.id));
     this.layerMeta.set(key, layerMetaFor(layer, merged, sampleCardId, now));
+    await this.markEstablishmentsDirty();
   }
   async getBenefit(id: string) {
     return this.benefits.get(id) ?? null;
   }
   async updateBenefit(b: Benefit) {
     this.benefits.set(b.id, b);
+    await this.markEstablishmentsDirty();
   }
   async getLayerMeta(layer: Layer) {
     return this.layerMeta.get(layerKeyString(layer)) ?? null;
@@ -161,6 +174,36 @@ export class MemoryRepository implements Repository {
   }
   async getCounter(key: string) {
     return this.counters.get(key) ?? 0;
+  }
+  async getEstablishmentIndexMeta() {
+    return { ...this.estabMeta };
+  }
+  async markEstablishmentsDirty() {
+    this.estabMeta.version += 1;
+  }
+  async requestEstablishmentRebuild(now: Date, minIntervalMs: number) {
+    const last = this.estabMeta.rebuildRequestedAt;
+    if (last && now.getTime() - new Date(last).getTime() < minIntervalMs) return false;
+    this.estabMeta.rebuildRequestedAt = now.toISOString();
+    return true;
+  }
+  async saveEstablishmentIndex(entries: EstablishmentEntry[], builtAt: Date, version: number) {
+    if (version < this.estabMeta.builtVersion) return false;
+    this.estab = new Map(entries.map((e) => [e.slug, structuredClone(e)]));
+    this.estabMeta = { ...this.estabMeta, builtVersion: version, builtAt: builtAt.toISOString(), generation: `${version}-${builtAt.getTime()}`, count: entries.length, rebuildRequestedAt: null };
+    return true;
+  }
+  async listEstablishments(category: Category | null, afterSlug: string | null, limit: number) {
+    const all = [...this.estab.values()]
+      .filter((e) => !category || e.categories.includes(category))
+      .sort((a, b) => a.slug.localeCompare(b.slug))
+      .filter((e) => !afterSlug || e.slug > afterSlug);
+    const page = all.slice(0, limit);
+    return { items: page.map(toEstablishmentSummary), lastSlug: all.length > limit ? page[page.length - 1]!.slug : null };
+  }
+  async getEstablishment(slug: string) {
+    const e = this.estab.get(slug);
+    return e ? structuredClone(e) : null;
   }
 }
 

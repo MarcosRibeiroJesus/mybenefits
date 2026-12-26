@@ -2,7 +2,8 @@ import type { Layer } from "@mybenefits/core";
 
 export type Job =
   | { type: "research_card"; cardId: string }
-  | { type: "refresh_layer"; layer: Layer; sampleCardId: string };
+  | { type: "refresh_layer"; layer: Layer; sampleCardId: string }
+  | { type: "rebuild_establishments" };
 
 export interface JobQueue {
   enqueue(job: Job): Promise<void>;

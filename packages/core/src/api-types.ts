@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { Airport } from "./airports";
 import type { DisplayState } from "./freshness";
 import type { Place } from "./nearby";
-import { NetworkSchema, type BenefitStatus, type CardResearchStatus, type CardStatus, type Category, type EvidenceOrigin, type LatLng, type Layer, type LocationType } from "./types";
+import { CategorySchema, NetworkSchema, type BenefitStatus, type CardResearchStatus, type CardStatus, type Category, type EvidenceOrigin, type LatLng, type Layer, type LocationType } from "./types";
+import type { EstablishmentSummary } from "./establishments";
 
 /** Contratos da API compartilhados entre backend e front-end. */
 
@@ -138,3 +139,27 @@ export const ManualDocumentSchema = z
   })
   .strict()
   .refine((v) => Boolean(v.text) !== Boolean(v.contentBase64), { message: "Envie text ou contentBase64 (um dos dois)." });
+
+/** Aba de estabelecimentos: lista paginada (carregamento sob demanda) e detalhe por cartão. */
+export const EstablishmentListQuerySchema = z.object({
+  category: CategorySchema.optional(),
+  cursor: z.string().max(200).regex(/^[A-Za-z0-9_-]+$/).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type EstablishmentListQuery = z.infer<typeof EstablishmentListQuerySchema>;
+
+export interface EstablishmentListDTO {
+  items: EstablishmentSummary[];
+  /** Envie de volta em `cursor` para a próxima página; null quando acabou. */
+  nextCursor: string | null;
+  /** null = a lista ainda está sendo montada pela primeira vez. */
+  builtAt: string | null;
+  /** true enquanto a primeira montagem não terminou: o app tenta de novo em instantes. */
+  building: boolean;
+}
+
+export interface EstablishmentDetailDTO {
+  establishment: EstablishmentSummary & { addresses: string[] };
+  /** Cartões da base com benefício neste estabelecimento. `mine` = está no perfil do usuário. */
+  cards: { cardId: string; displayName: string; mine: boolean; benefits: BenefitDTO[] }[];
+}

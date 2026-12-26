@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { rebuildEstablishmentIndex } from "./establishments";
 import {
   THIRD_PARTY_BLOGS,
   cardForLayer,
@@ -45,6 +46,11 @@ export const spendKey = (now: Date) => `spend:${dayKey(now)}`;
 
 export async function runJob(job: Job, deps: WorkerDeps): Promise<void> {
   if (job.type === "research_card") return researchCardJob(job.cardId, deps);
+  if (job.type === "rebuild_establishments") {
+    const r = await rebuildEstablishmentIndex(deps.repo, deps.now());
+    console.log(JSON.stringify({ level: "info", event: "establishments_rebuilt", ...r }));
+    return;
+  }
   return refreshLayerJob(job.layer, job.sampleCardId, deps);
 }
 
@@ -171,6 +177,8 @@ async function refreshLayerJob(layer: Layer, sampleCardId: string, deps: WorkerD
 
 /** Rodado 1x por dia: camadas vencidas e cartões que esperavam orçamento. */
 export async function runDailySchedule(deps: Pick<WorkerDeps, "repo" | "queue" | "now">, maxLayers = 50): Promise<{ layers: number; cards: number }> {
+  // Índice de estabelecimentos refeito todo dia (benefícios vencidos saem; a geração publicada não expira).
+  await deps.queue.enqueue({ type: "rebuild_establishments" });
   const due = await deps.repo.listLayersDue(deps.now(), maxLayers);
   for (const m of due) await deps.queue.enqueue({ type: "refresh_layer", layer: m.layer, sampleCardId: m.sampleCardId });
   const waiting = await deps.repo.listCardsByResearchState("waiting_budget", 100);

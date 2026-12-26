@@ -56,6 +56,7 @@ createServer(async (req, res) => {
   const out = await app.handle({
     method: req.method ?? "GET",
     path: url.pathname,
+    query: Object.fromEntries(url.searchParams),
     body: chunks.length ? Buffer.concat(chunks).toString("utf8") : undefined,
     user: devUser(req),
   });

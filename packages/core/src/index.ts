@@ -11,3 +11,4 @@ export * from "./research";
 export * from "./catalog";
 export * from "./api-types";
 export * from "./curated";
+export * from "./establishments";
