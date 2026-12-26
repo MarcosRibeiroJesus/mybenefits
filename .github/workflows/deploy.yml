@@ -1,0 +1,52 @@
+# Deploy na AWS: único caminho oficial de publicação. Roda a cada push na main (depois dos testes) ou manualmente.
+name: Deploy AWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy (sa-east-1)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # OIDC: sem chave da AWS guardada no GitHub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build do site estático
+        env:
+          NEXT_PUBLIC_CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+        run: npm run build:web
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: sa-east-1
+      - name: cdk deploy
+        working-directory: infra
+        env:
+          BUDGET_EMAIL: ${{ secrets.BUDGET_EMAIL }}
+          CLAUDE_WORKSPACE_ID: ${{ vars.CLAUDE_WORKSPACE_ID }}
+        run: >-
+          npx cdk deploy MyBenefits --require-approval never
+          -c budgetEmail="$BUDGET_EMAIL"
+          -c claudeWorkspaceId="$CLAUDE_WORKSPACE_ID"

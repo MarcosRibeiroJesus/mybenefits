@@ -1,0 +1,16 @@
+{
+  "app": "npx tsx bin/app.ts",
+  "context": {
+    "region": "sa-east-1",
+    "claudeRegion": "sa-east-1",
+    "claudeWorkspaceId": "",
+    "cognitoDomainPrefix": "",
+    "budgetUsd": 30,
+    "budgetEmail": "",
+    "dailyAiBudgetUsd": 5,
+    "researchModel": "claude-haiku-5-5",
+    "verifierModel": "claude-haiku-5-5",
+    "googleClientId": "",
+    "googleClientSecretName": ""
+  }
+}

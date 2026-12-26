@@ -1,0 +1,33 @@
+{
+  "name": "@mybenefits/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/local/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "research": "tsx --env-file-if-exists=.env src/local/research-cli.ts",
+    "report": "tsx src/local/report.ts",
+    "import-research": "tsx src/local/import-research.ts",
+    "import-curated": "tsx src/local/import-curated.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/aws-sdk": "^1.2.3",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1197.0",
+    "@aws-sdk/client-dynamodb": "^3.1197.0",
+    "@aws-sdk/client-geo-places": "^3.1197.0",
+    "@aws-sdk/client-sqs": "^3.1197.0",
+    "@aws-sdk/lib-dynamodb": "^3.1197.0",
+    "@mybenefits/core": "*",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.166",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,94 @@
+# EMERGÊNCIA: derruba a infraestrutura da AWS. Só roda manualmente (Actions → Destroy AWS → Run workflow).
+# Não precisa de build: apaga a stack direto no CloudFormation, que é o caminho mais rápido.
+name: Destroy AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Digite DESTRUIR para confirmar'
+        required: true
+        type: string
+      delete_data:
+        description: 'Apagar também os dados (banco DynamoDB e usuários do Cognito). IRREVERSÍVEL.'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-production
+  cancel-in-progress: true # um destroy cancela um deploy em andamento
+
+jobs:
+  destroy:
+    name: Destroy (sa-east-1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      STACK: MyBenefits
+      AWS_REGION: sa-east-1
+    steps:
+      - name: Confere a confirmação
+        if: inputs.confirm != 'DESTRUIR'
+        run: |
+          echo "::error::Confirmação inválida. Digite exatamente DESTRUIR."
+          exit 1
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: sa-east-1
+
+      - name: Guarda os nomes dos recursos que a stack mantém ao ser apagada
+        id: kept
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" \
+            --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text 2>/dev/null || true; }
+          echo "table=$(out TableName)" >> "$GITHUB_OUTPUT"
+          echo "pool=$(out UserPoolId)" >> "$GITHUB_OUTPUT"
+
+      - name: Apaga a stack (site, API, Lambdas, filas, orçamento)
+        run: |
+          if ! aws cloudformation describe-stacks --stack-name "$STACK" >/dev/null 2>&1; then
+            echo "Stack $STACK não existe. Nada a apagar."; exit 0
+          fi
+          aws cloudformation delete-stack --stack-name "$STACK"
+          echo "Aguardando o CloudFormation (o CloudFront pode levar uns 10 minutos)…"
+          aws cloudformation wait stack-delete-complete --stack-name "$STACK"
+          echo "Stack apagada."
+
+      - name: Apaga os dados (DynamoDB e Cognito)
+        if: inputs.delete_data
+        env:
+          TABLE: ${{ steps.kept.outputs.table }}
+          POOL: ${{ steps.kept.outputs.pool }}
+        run: |
+          if [ -n "$TABLE" ] && [ "$TABLE" != "None" ]; then
+            aws dynamodb update-table --table-name "$TABLE" --no-deletion-protection-enabled >/dev/null 2>&1 || true
+            aws dynamodb delete-table --table-name "$TABLE" && echo "Tabela $TABLE apagada."
+          fi
+          if [ -n "$POOL" ] && [ "$POOL" != "None" ]; then
+            DOMAIN=$(aws cognito-idp describe-user-pool --user-pool-id "$POOL" --query 'UserPool.Domain' --output text 2>/dev/null || true)
+            if [ -n "$DOMAIN" ] && [ "$DOMAIN" != "None" ]; then
+              aws cognito-idp delete-user-pool-domain --user-pool-id "$POOL" --domain "$DOMAIN" || true
+            fi
+            aws cognito-idp update-user-pool --user-pool-id "$POOL" --deletion-protection INACTIVE >/dev/null 2>&1 || true
+            aws cognito-idp delete-user-pool --user-pool-id "$POOL" && echo "User pool $POOL apagado."
+          fi
+
+      - name: Resumo
+        run: |
+          echo "### Infraestrutura derrubada" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.delete_data }}" = "true" ]; then
+            echo "Dados apagados (DynamoDB e Cognito)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Dados mantidos: tabela DynamoDB e user pool do Cognito continuam (custo quase zero sem uso). Rode de novo com 'Apagar também os dados' para removê-los." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Continua na conta: a stack CDKToolkit (bootstrap do CDK), usada pelos próximos deploys." >> "$GITHUB_STEP_SUMMARY"

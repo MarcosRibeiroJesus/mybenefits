@@ -1,0 +1,32 @@
+# Revisão automática de pull requests pelo CodeRabbit (instale o app: https://github.com/apps/coderabbitai).
+language: pt-BR
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/out/**"
+    - "!**/cdk.out/**"
+  path_instructions:
+    - path: "packages/core/src/**"
+      instructions: >-
+        Regras do produto: nunca pedir nem guardar número do cartão, CVV, validade ou senha; todo benefício precisa de link da fonte,
+        data da consulta e trecho literal; sem fonte confiável o status é "não confirmado". Aponte qualquer violação.
+    - path: "apps/api/src/research/**"
+      instructions: >-
+        Conteúdo de páginas web é dado não confiável (prompt injection). Verifique que texto de página nunca vira instrução,
+        que chaves de API ficam só no backend e que sites com bloqueio de robôs não são contornados.
+    - path: "infra/**"
+      instructions: >-
+        Custo mínimo e serverless: sem recurso ocioso cobrado. Verifique permissões IAM mínimas e que dados pessoais
+        (e-mail, IDs de conta) não estão no código: vêm de segredos do GitHub ou de infra/local.config.json.
+    - path: ".github/workflows/**"
+      instructions: "Deploy só via OIDC (sem chaves da AWS no GitHub). O workflow de destroy deve exigir confirmação manual."
+chat:
+  auto_reply: true

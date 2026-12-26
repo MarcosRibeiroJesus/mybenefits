@@ -1,0 +1,28 @@
+{
+  "name": "mybenefits",
+  "private": true,
+  "version": "0.1.0",
+  "description": "O que meus cartões me dão aqui: benefícios de cartões por localização.",
+  "workspaces": [
+    "packages/core",
+    "apps/api",
+    "apps/web",
+    "infra"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w @mybenefits/api\" \"npm run dev -w @mybenefits/web\"",
+    "test": "npm run test -w @mybenefits/core && npm run test -w @mybenefits/api",
+    "typecheck": "npm run typecheck -w @mybenefits/core && npm run typecheck -w @mybenefits/api && npm run typecheck -w @mybenefits/web && npm run typecheck -w @mybenefits/infra",
+    "build:web": "npm run build -w @mybenefits/web",
+    "research": "npm run research -w @mybenefits/api --",
+    "synth": "npm run synth -w @mybenefits/infra"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3",
+    "@types/node": "^22.10.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
