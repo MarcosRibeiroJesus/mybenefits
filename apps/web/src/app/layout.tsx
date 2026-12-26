@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   applicationName: "MyBenefits",
   appleWebApp: { capable: true, title: "MyBenefits", statusBarStyle: "black-translucent" },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+  // iPhones com iOS anterior ao 16.4 só abrem em tela cheia com a meta antiga da Apple (o Next gera apenas a padrão).
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {

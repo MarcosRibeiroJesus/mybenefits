@@ -103,7 +103,8 @@ Sem `claudeWorkspaceId`, a pesquisa com IA fica desligada. Para virar revisor, a
 Pelo celular, no app do GitHub, o caminho é o mesmo. Por linha de comando: `gh workflow run destroy.yml -f confirm=DESTRUIR -f delete_data=false`.
 
 **Acesso à AWS:** por OIDC (o GitHub recebe uma credencial temporária a cada execução; nenhuma chave da AWS fica guardada).
-O papel IAM só pode ser assumido pelo ambiente `production` deste repositório e só tem permissão de usar os papéis do bootstrap do CDK
+O papel IAM só pode ser assumido pelo ambiente `production` deste repositório (o GitHub envia a identificação imutável,
+no formato `repo:<dono>@<id do dono>/<repo>@<id do repo>:environment:production`; renomear o repositório não quebra o acesso) e só tem permissão de usar os papéis do bootstrap do CDK
 e de apagar a stack e os dados do app.
 
 **Configuração do repositório:**
