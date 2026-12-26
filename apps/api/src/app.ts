@@ -7,6 +7,11 @@ import {
   type UserCardDTO,
   type Layer,
   CardRequestSchema,
+  EstablishmentListQuerySchema,
+  buildEstablishmentIndex,
+  toEstablishmentSummary,
+  type EstablishmentDetailDTO,
+  type EstablishmentListDTO,
   ISSUERS,
   NETWORK_INFO,
   NearbyRequestSchema,
@@ -115,6 +120,39 @@ export function createApp(deps: AppDeps) {
       places: (b.places ?? []).map((p) => ({ name: p.name, address: p.address })),
     };
   }
+
+  /** Monta o índice de estabelecimentos com todos os cartões ativos da base e guarda pronto no banco. */
+  async function rebuildEstablishments(): Promise<number> {
+    const meta = await repo.getEstablishmentIndexMeta();
+    const cards = await repo.listCardsByStatus("active", 5000);
+    const layerCache = new Map<string, Promise<Benefit[]>>();
+    const layerBenefits = (l: Layer) => {
+      const k = `${l.kind}:${l.key}`;
+      if (!layerCache.has(k)) layerCache.set(k, repo.listBenefitsByLayer(l));
+      return layerCache.get(k)!;
+    };
+    const withBenefits = await Promise.all(
+      cards.map(async (c) => ({
+        cardId: c.id,
+        displayName: c.displayName,
+        benefits: mergeLayers((await Promise.all(layerKeysForCard(c).map(layerBenefits))).flat()),
+      })),
+    );
+    const entries = buildEstablishmentIndex(withBenefits, deps.now());
+    await repo.saveEstablishmentIndex(entries, deps.now(), meta.version);
+    return entries.length;
+  }
+
+  /** Refaz o índice só quando algum benefício mudou desde a última montagem. */
+  async function establishmentIndexReady(): Promise<string> {
+    const meta = await repo.getEstablishmentIndexMeta();
+    if (meta.builtVersion >= meta.version && meta.builtAt) return meta.builtAt;
+    await rebuildEstablishments();
+    return deps.now().toISOString();
+  }
+
+  const encodeCursor = (slug: string) => Buffer.from(slug, "utf8").toString("base64url");
+  const decodeCursor = (c: string) => Buffer.from(c, "base64url").toString("utf8");
 
   const itemDTO = (i: NearbyItem): NearbyItemDTO => ({ benefit: toDTO(i.benefit), cards: i.cards, place: i.place });
 
@@ -280,6 +318,36 @@ export function createApp(deps: AppDeps) {
     return json(200, body);
   });
 
+  add("GET", "/establishments", "user", async (req) => {
+    const q = parse(EstablishmentListQuerySchema, JSON.stringify(req.query ?? {}));
+    const builtAt = await establishmentIndexReady();
+    const after = q.cursor ? decodeCursor(q.cursor) : null;
+    if (after !== null && !/^[a-z0-9-]{1,48}$/.test(after)) throw new HttpError(400, "invalid", "cursor inválido.");
+    const page = await repo.listEstablishments(q.category ?? null, after, q.limit);
+    const body: EstablishmentListDTO = { items: page.items, nextCursor: page.lastSlug ? encodeCursor(page.lastSlug) : null, builtAt };
+    return json(200, body);
+  });
+
+  add("GET", "/establishments/:slug", "user", async (req, p) => {
+    if (!/^[a-z0-9-]{1,48}$/.test(p.slug!)) throw new HttpError(404, "not_found", "Estabelecimento não encontrado.");
+    await establishmentIndexReady();
+    const e = await repo.getEstablishment(p.slug!);
+    if (!e) throw new HttpError(404, "not_found", "Estabelecimento não encontrado.");
+    const mine = new Set(await repo.listUserCards(userOf(req).userId));
+    const cards = e.cards
+      .map((c) => ({
+        cardId: c.cardId,
+        displayName: c.displayName,
+        mine: mine.has(c.cardId),
+        benefits: c.benefits.filter((b) => isVisible(b, deps.now())).map(toDTO),
+      }))
+      .filter((c) => c.benefits.length > 0)
+      // Os cartões do usuário primeiro; depois, os demais da base.
+      .sort((a, b) => Number(b.mine) - Number(a.mine) || a.displayName.localeCompare(b.displayName, "pt-BR"));
+    const body: EstablishmentDetailDTO = { establishment: { ...toEstablishmentSummary(e), addresses: e.addresses }, cards };
+    return json(200, body);
+  });
+
   add("GET", "/benefits/:id", "user", async (_req, p) => {
     const b = await repo.getBenefit(p.id!);
     if (!b || b.status === "hidden") throw new HttpError(404, "not_found", "Benefício não encontrado.");
@@ -320,6 +388,8 @@ export function createApp(deps: AppDeps) {
     const items = (await repo.sampleBenefits(20)).map(toDTO);
     return json(200, { items });
   });
+
+  add("POST", "/admin/establishments/rebuild", "admin", async () => json(200, { count: await rebuildEstablishments() }));
 
   add("GET", "/admin/pending-cards", "admin", async () => json(200, { items: await repo.listPendingCards(100) }));
 

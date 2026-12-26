@@ -30,6 +30,7 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
     method: event.requestContext.http.method,
     path: event.rawPath,
     body: body ?? undefined,
+    query: Object.fromEntries(Object.entries(event.queryStringParameters ?? {}).filter((e): e is [string, string] => typeof e[1] === "string")),
     user: userFrom(event),
   });
   return {

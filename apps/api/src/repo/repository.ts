@@ -1,4 +1,4 @@
-import type { Benefit, CardProduct, CardResearchStatus, Layer, Network, ProgramStatus, SourceDocument } from "@mybenefits/core";
+import type { Benefit, CardProduct, CardResearchStatus, CardStatus, Category, EstablishmentEntry, EstablishmentSummary, Layer, Network, ProgramStatus, SourceDocument } from "@mybenefits/core";
 
 export interface UserProfile {
   userId: string;
@@ -36,6 +36,7 @@ export interface Repository {
   /** Cria o cartão do catálogo se ainda não existir (pendente de confirmação). */
   ensureCard(issuerId: string, network: Network, tier: string, now: Date): Promise<CardProduct>;
   listPendingCards(limit: number): Promise<CardProduct[]>;
+  listCardsByStatus(status: CardStatus, limit: number): Promise<CardProduct[]>;
 
   getResearchStatus(cardId: string): Promise<CardResearchStatus>;
   setResearchStatus(status: CardResearchStatus): Promise<void>;
@@ -55,8 +56,28 @@ export interface Repository {
   listReviewQueue(limit: number): Promise<Benefit[]>;
   sampleBenefits(n: number): Promise<Benefit[]>;
 
+  /**
+   * Índice pronto de estabelecimentos (aba "Lugares"). Trocar benefícios ou revisar um benefício
+   * soma 1 em `version`; a API refaz o índice na próxima leitura quando `builtVersion` ficou para trás.
+   */
+  getEstablishmentIndexMeta(): Promise<EstablishmentIndexMeta>;
+  markEstablishmentsDirty(): Promise<void>;
+  /** `version` = a versão lida antes de montar o índice (mudanças durante a montagem pedem outra). */
+  saveEstablishmentIndex(entries: EstablishmentEntry[], builtAt: Date, version: number): Promise<void>;
+  /** Página por ordem de nome (slug). `cursor` é o slug do último item da página anterior. */
+  listEstablishments(category: Category | null, afterSlug: string | null, limit: number): Promise<{ items: EstablishmentSummary[]; lastSlug: string | null }>;
+  getEstablishment(slug: string): Promise<EstablishmentEntry | null>;
+
   incrementCounter(key: string, by: number, ttlSeconds: number): Promise<number>;
   getCounter(key: string): Promise<number>;
+}
+
+export interface EstablishmentIndexMeta {
+  version: number;
+  /** -1 = índice nunca montado. */
+  builtVersion: number;
+  builtAt: string | null;
+  count: number;
 }
 
 export function layerKeyString(layer: Layer): string {

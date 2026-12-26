@@ -4,6 +4,9 @@ import type {
   BenefitDTO,
   CardRequestInput,
   CatalogDTO,
+  Category,
+  EstablishmentDetailDTO,
+  EstablishmentListDTO,
   MeDTO,
   NearbyRequest,
   NearbyResponseDTO,
@@ -66,6 +69,15 @@ export function useApi() {
       cardBenefits: (cardId: string) => request<CardBenefitsDTO>(bearer, "GET", `/me/cards/${encodeURIComponent(cardId)}/benefits`),
       requestCard: (input: CardRequestInput) => request<{ cardId: string; displayName: string }>(bearer, "POST", "/card-requests", input),
       nearby: (input: NearbyRequest) => request<NearbyResponseDTO>(bearer, "POST", "/nearby", input),
+      establishments: (q: { category?: Category; cursor?: string | null; limit?: number }) => {
+        const p = new URLSearchParams();
+        if (q.category) p.set("category", q.category);
+        if (q.cursor) p.set("cursor", q.cursor);
+        if (q.limit) p.set("limit", String(q.limit));
+        const qs = p.toString();
+        return request<EstablishmentListDTO>(bearer, "GET", `/establishments${qs ? `?${qs}` : ""}`);
+      },
+      establishment: (slug: string) => request<EstablishmentDetailDTO>(bearer, "GET", `/establishments/${encodeURIComponent(slug)}`),
       report: (benefitId: string, input: ReportRequest) => request<void>(bearer, "POST", `/benefits/${encodeURIComponent(benefitId)}/reports`, input),
       admin: {
         queue: () => request<{ items: (BenefitDTO & { reportsCount: number })[] }>(bearer, "GET", "/admin/review-queue"),

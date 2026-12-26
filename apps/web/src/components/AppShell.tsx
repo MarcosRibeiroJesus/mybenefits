@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { IconCard, IconHome, IconShield, IconUser } from "./icons";
+import { IconCard, IconHome, IconShield, IconStore, IconUser } from "./icons";
 
 /** Moldura das telas logadas: navegação inferior no celular, superior no desktop. */
 export function AppShell({ children, requireAdmin = false }: { children: ReactNode; requireAdmin?: boolean }) {
@@ -36,11 +36,13 @@ export function AppShell({ children, requireAdmin = false }: { children: ReactNo
 
   const nav: { href: string; label: string; Icon: typeof IconHome; dot?: boolean }[] = [
     { href: "/app/", label: "Início", Icon: IconHome },
+    { href: "/app/estabelecimentos/", label: "Lugares", Icon: IconStore },
     { href: "/app/cartoes/", label: "Cartões", Icon: IconCard, dot: pendingCards },
     { href: "/app/perfil/", label: "Perfil", Icon: IconUser },
     ...(isAdmin ? [{ href: "/admin/", label: "Revisão", Icon: IconShield }] : []),
   ];
-  const active = (href: string) => path === href || path === href.replace(/\/$/, "");
+  const active = (href: string) =>
+    path === href || path === href.replace(/\/$/, "") || (href === "/app/estabelecimentos/" && path.startsWith("/app/estabelecimento"));
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col">
@@ -75,16 +77,16 @@ export function AppShell({ children, requireAdmin = false }: { children: ReactNo
       </footer>
 
       <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-20 border-t border-[#1f1f23] bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        <ul className="mx-auto flex max-w-md justify-around px-6 pb-3 pt-2.5">
+        <ul className="mx-auto grid max-w-md gap-1 px-3 pb-3 pt-2.5" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
           {nav.map(({ href, label, Icon, dot }) => (
             <li key={href}>
               <Link
                 href={href}
                 aria-current={active(href) ? "page" : undefined}
-                className={`relative flex min-w-[72px] flex-col items-center gap-1 rounded-2xl px-2.5 py-1.5 text-[11px] ${active(href) ? "bg-surface-2 font-semibold text-ink" : "text-muted"}`}
+                className={`relative flex min-w-0 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] ${active(href) ? "bg-surface-2 font-semibold text-ink" : "text-muted"}`}
               >
                 <Icon /> {label}
-                {dot && <span aria-label="pendência" className="absolute right-5 top-1 h-2 w-2 rounded-full bg-cat-yellow" />}
+                {dot && <span aria-label="pendência" className="absolute right-[calc(50%-18px)] top-1 h-2 w-2 rounded-full bg-cat-yellow" />}
               </Link>
             </li>
           ))}
