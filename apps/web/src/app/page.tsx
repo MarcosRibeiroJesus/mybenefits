@@ -23,12 +23,12 @@ export default function Landing() {
   }
 
   return (
-    <main className="landing-glow min-h-dvh">
+    <main className="landing-glow min-h-dvh pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex min-h-dvh max-w-5xl flex-col justify-between gap-10 px-6 pb-8 pt-14 md:flex-row md:items-center md:gap-16 md:py-16">
         <section className="flex-1 space-y-7">
           <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-accent-soft">MyBenefits · beta</p>
 
-          <div aria-hidden className="relative h-[150px] max-w-[340px]">
+          <div aria-hidden className="relative h-[150px] w-full max-w-[340px] overflow-hidden">
             <div className="card-violet absolute left-[34px] top-[18px] h-[132px] w-[230px] -rotate-[8deg] rounded-[20px] border border-line" />
             <div className="card-graphite absolute left-[92px] top-0 flex h-[132px] w-[230px] flex-col justify-end rounded-[20px] border border-[#3f3f46] p-4">
               <span className="flex items-center gap-1.5 text-xs text-[#e4e4e7]">

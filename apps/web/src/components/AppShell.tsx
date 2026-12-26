@@ -44,7 +44,7 @@ export function AppShell({ children, requireAdmin = false }: { children: ReactNo
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-4 bg-bg/90 px-5 py-4 backdrop-blur">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-4 bg-bg/90 px-5 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] backdrop-blur">
         <Link href="/app/" className="flex items-center gap-3">
           <span aria-hidden className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-2 text-sm font-bold uppercase">
             {session.email.slice(0, 1)}

@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { Button, Notice, Panel } from "@/components/ui";
 import { useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { InstallApp } from "@/components/InstallApp";
 
 export default function ProfilePage() {
   return (
@@ -37,6 +38,7 @@ function Profile() {
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <h1 className="text-xl font-semibold">Perfil</h1>
+      <InstallApp variant="panel" />
       <Panel>
         <p className="text-sm text-muted">Conta</p>
         <p className="font-medium">{session?.email}</p>

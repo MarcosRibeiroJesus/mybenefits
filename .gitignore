@@ -16,3 +16,4 @@ infra/local.config.json
 infra/cdk.context.json
 docs/relatorio-fases.*
 *.pem
+*.tsbuildinfo

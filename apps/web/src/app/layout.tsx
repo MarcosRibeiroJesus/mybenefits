@@ -10,12 +10,19 @@ const grotesk = Space_Grotesk({ subsets: ["latin"], weight: ["500", "600", "700"
 export const metadata: Metadata = {
   title: "MyBenefits: o que seus cartões te dão aqui",
   description: "Veja os benefícios dos seus cartões perto de você, com fonte oficial. App independente, não é dos bancos.",
+  // App instalável: abre em tela cheia, sem barra de endereço nem botões do navegador.
+  manifest: "/manifest.webmanifest",
+  applicationName: "MyBenefits",
+  appleWebApp: { capable: true, title: "MyBenefits", statusBarStyle: "black-translucent" },
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
   themeColor: "#050506",
   width: "device-width",
   initialScale: 1,
+  // Ocupa a tela toda (inclusive atrás do entalhe); o espaçamento das áreas seguras fica no CSS.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -33,6 +33,8 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  /* Rede de segurança: nada empurra a página para os lados no celular ("clip" não quebra o cabeçalho fixo). */
+  overflow-x: clip;
 }
 
 :focus-visible {

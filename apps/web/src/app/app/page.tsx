@@ -3,6 +3,7 @@
 import { CATEGORY_LABELS, issuerById, type BenefitDTO, type Category, type MeDTO, type NearbyItemDTO, type NearbyResponseDTO, type Place } from "@mybenefits/core";
 import Link from "next/link";
 import { ProgramOffersLink, programsWithOffers } from "@/components/ProgramOffers";
+import { InstallApp } from "@/components/InstallApp";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BenefitRow } from "@/components/BenefitRow";
@@ -87,8 +88,8 @@ function HomeContent() {
   const hasCards = (me?.cards.length ?? 0) > 0;
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-      <div className="space-y-5">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="min-w-0 space-y-5">
         <section aria-labelledby="wallet-title">
           <div className="mb-3 flex items-center justify-between">
             <h1 id="wallet-title" className="text-xl font-semibold">Meus cartões</h1>
@@ -97,20 +98,20 @@ function HomeContent() {
             </Link>
           </div>
           {!me ? (
-            <div className="card-graphite h-[168px] animate-pulse rounded-3xl" />
+            <div className="card-graphite h-[124px] animate-pulse rounded-3xl" />
           ) : hasCards ? (
-            <ul className="no-scrollbar -mx-5 flex snap-x gap-3 overflow-x-auto px-5 md:mx-0 md:grid md:overflow-visible md:px-0">
+            <ul className="grid grid-cols-1 gap-3">
               {me.cards.map((c, i) => (
                 <li
                   key={c.cardId}
-                  className={`${i % 2 ? "card-violet" : "card-graphite"} flex h-[168px] w-[286px] shrink-0 snap-start flex-col justify-between rounded-3xl border border-line p-5 md:w-auto`}
+                  className={`${i % 2 ? "card-violet" : "card-graphite"} flex min-h-[124px] w-full min-w-0 flex-col justify-between gap-3 rounded-3xl border border-line p-5`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[13px] font-medium text-muted">{cardNames(c).issuer}</span>
                     <NetworkMark network={c.cardId.split(":")[1] ?? ""} />
                   </div>
                   <div className="space-y-1.5">
-                    <p className="font-display text-xl font-semibold leading-tight">{cardNames(c).product}</p>
+                    <p className="font-display text-xl font-semibold leading-tight break-words">{cardNames(c).product}</p>
                     <p className="text-xs text-muted">
                       {c.research.state === "done" ? `${c.benefitCount} benefícios` : <ResearchBadge state={c.research.state} />}
                     </p>
@@ -138,6 +139,8 @@ function HomeContent() {
             </span>
           </Link>
         )}
+
+        <InstallApp />
 
         {me && programsWithOffers(me.cards).length > 0 && (
           <section className="space-y-3 rounded-[22px] bg-surface p-4">
@@ -199,7 +202,7 @@ function HomeContent() {
         </Panel>
       </div>
 
-      <div className="space-y-5" aria-live="polite">
+      <div className="min-w-0 space-y-5" aria-live="polite">
         {error && <Notice tone="error">{error}</Notice>}
         {!result && !error && (
           <section className="flex flex-col items-start gap-3 rounded-[22px] border border-dashed border-line p-6 text-sm text-muted">
@@ -232,7 +235,7 @@ function HomeContent() {
               </section>
             )}
             {categories.length > 1 && (
-              <div className="no-scrollbar flex gap-2 overflow-x-auto" role="group" aria-label="Filtrar por categoria">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por categoria">
                 {(["all", ...categories] as const).map((c) => (
                   <button
                     key={c}
